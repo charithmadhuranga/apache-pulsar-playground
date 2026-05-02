@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  # 1. Apache Pulsar (Standalone mode)
+  pulsar:
+    image: apachepulsar/pulsar:latest
+    container_name: pulsar-playground
+    command: bin/pulsar standalone
+    ports:
+      - "6650:6650"
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/admin/v2/clusters"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 2. Pulsar Manager Database
+  pulsar-manager-db:
+    image: postgres:13
+    container_name: pulsar-manager-db
+    environment:
+      POSTGRES_USER: pulsar
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: pulsar_manager
+    ports:
+      - "5432:5432"
+
+  pulsar-manager:
+    image: apachepulsar/pulsar-manager:latest
+    container_name: pulsar-manager
+    ports:
+      - "9527:9527"
+    depends_on:
+      - pulsar
+      - pulsar-manager-db
+    environment:
+      # Database: Duplicate values for both Spring and the Supervisor script
+      SPRING_DATASOURCE_URL: jdbc:postgresql://pulsar-manager-db:5432/pulsar_manager
+      URL: jdbc:postgresql://pulsar-manager-db:5432/pulsar_manager
+      SPRING_DATASOURCE_USERNAME: pulsar
+      USERNAME: pulsar
+      SPRING_DATASOURCE_PASSWORD: password
+      PASSWORD: password
+      DRIVER_CLASS_NAME: org.postgresql.Driver
+
+      # Admin Credentials
+      PULSAR_MANAGER_ADMIN_USER: admin
+      PULSAR_MANAGER_ADMIN_PASSWORD: password
+      
+      # Networking & Logic
+      REDIRECT_HOST: localhost
+      REDIRECT_PORT: 9527
+      BIND_ADDRESS: 0.0.0.0
+      
+      # THE FIX: Explicitly set LOG_LEVEL so the format string can expand
+      LOG_LEVEL: INFO
+      
+      # Additional Opts to ensure CSRF doesn't block you later
+      PULSAR_MANAGER_OPTS: "-Dspring.security.csrf.enabled=false -Dspring.datasource.driver-class-name=org.postgresql.Driver"
